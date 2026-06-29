@@ -1,0 +1,83 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: checks if user has admin claims verified
+    function isAdmin() {
+      return request.auth != null && request.auth.token.role == 'admin';
+    }
+
+    // Helper: checks if requester owns the document
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Products: Public reads, Admin only writes
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Categories: Public reads, Admin only writes
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Coupons: Public reads, Admin only writes
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reviews: Public reads of Approved reviews, logged-in customer creations, Admin edits/moderation
+    match /reviews/{reviewId} {
+      allow read: if resource.data.status == 'Approved' || isAdmin();
+      allow create: if request.auth != null;
+      allow update, delete: if isAdmin();
+    }
+
+    // Orders: Customers can read/write their own, Admins can do everything
+    match /orders/{orderId} {
+      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null;
+      allow update, delete: if isAdmin();
+    }
+
+    // Carts: Owners can read/write their own, Admins can inspect
+    match /carts/{userId} {
+      allow read, write: if isOwner(userId) || isAdmin();
+    }
+
+    // Wishlists: Owners can read/write their own, Admins can inspect
+    match /wishlists/{userId} {
+      allow read, write: if isOwner(userId) || isAdmin();
+    }
+
+    // Customers Profiles: Owners can read/write, Admins can inspect
+    match /customers/{userId} {
+      allow read, write: if isOwner(userId) || isAdmin();
+    }
+
+    // Returns: Owners can read/write, Admins can inspect and update
+    match /returns/{returnId} {
+      allow read: if request.auth != null && (resource.data.customerId == request.auth.uid || isAdmin());
+      allow create: if request.auth != null;
+      allow update, delete: if isAdmin();
+    }
+
+    // Notifications: Owners can read/write their own, Admin can read/write their own ("admin")
+    match /notifications/{notifId} {
+      allow read, update: if request.auth != null && (resource.data.userId == request.auth.uid || (resource.data.userId == 'admin' && isAdmin()));
+      allow create: if request.auth != null;
+      allow delete: if isAdmin();
+    }
+
+    // Global Settings: Public reads, Admin writes
+    match /settings/global {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
